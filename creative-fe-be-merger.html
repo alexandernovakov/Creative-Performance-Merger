@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Creative Performance Merger</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20120%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23ec1876%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%237b3fd4%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%22M50%2032%20C40%2010%2020%204%204%2014%20C13%2030%2034%2036%2050%2032%20Z%22%20fill%3D%22url%28%23g%29%22/%3E%3Cpath%20d%3D%22M50%2032%20C60%2010%2080%204%2096%2014%20C87%2030%2066%2036%2050%2032%20Z%22%20fill%3D%22url%28%23g%29%22/%3E%3Ccircle%20cx%3D%2234%22%20cy%3D%2252%22%20r%3D%2217%22%20fill%3D%22url%28%23g%29%22/%3E%3Ccircle%20cx%3D%2266%22%20cy%3D%2252%22%20r%3D%2217%22%20fill%3D%22url%28%23g%29%22/%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2246%22%20r%3D%2218%22%20fill%3D%22url%28%23g%29%22/%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2275%22%20r%3D%2215%22%20fill%3D%22url%28%23g%29%22/%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2276%22%20r%3D%2217%22%20fill%3D%22url%28%23g%29%22/%3E%3Ccircle%20cx%3D%2276%22%20cy%3D%2275%22%20r%3D%2215%22%20fill%3D%22url%28%23g%29%22/%3E%3Ccircle%20cx%3D%2237%22%20cy%3D%2297%22%20r%3D%2214%22%20fill%3D%22url%28%23g%29%22/%3E%3Ccircle%20cx%3D%2263%22%20cy%3D%2297%22%20r%3D%2214%22%20fill%3D%22url%28%23g%29%22/%3E%3C/svg%3E" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --pink: #e94f8a;
+    --purple: #7b5fe0;
+    --green: #1b8a5a;
+    --green-bg: #e3f7ec;
+    --amber: #a3670a;
+    --amber-bg: #fff3d9;
+    --blue: #1b5fa8;
+    --blue-bg: #e4f0fb;
+    --gray: #6b6f76;
+    --gray-bg: #eef0f2;
+    --border: #e2e4e9;
+    --text: #23262b;
+    --muted: #6b7078;
+    --bg: #f6f7f9;
+    --card: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 80px; }
+  header.top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 8px;
+  }
+  header.top h1 {
+    font-size: 22px;
+    margin: 0;
+    background: linear-gradient(90deg, var(--pink), var(--purple));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-weight: 700;
+  }
+  .subtitle { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+
+  .legend {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 26px;
+    font-size: 13.5px;
+    color: var(--text);
+  }
+  .legend b { color: var(--pink); }
+  .legend .verdict-key { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+  section { margin-bottom: 32px; }
+  section > h2 {
+    font-size: 15px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--muted);
+    margin: 0 0 12px;
+    font-weight: 700;
+  }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .card h3 { margin: 0 0 12px; font-size: 15px; }
+
+  .dropzone {
+    border: 2px dashed #cfd3da;
+    border-radius: 12px;
+    padding: 26px 16px;
+    text-align: center;
+    cursor: pointer;
+    color: var(--muted);
+    transition: border-color .15s, background .15s;
+    font-size: 14px;
+  }
+  .dropzone:hover, .dropzone.drag-over {
+    border-color: var(--pink);
+    background: #fff5f9;
+  }
+  .dropzone strong { color: var(--text); }
+  .dropzone input { display: none; }
+
+  .file-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--gray-bg);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 13.5px;
+    margin-top: 10px;
+  }
+  .file-status button {
+    background: none;
+    border: none;
+    color: var(--pink);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  select {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 13.5px;
+    background: #fff;
+    color: var(--text);
+    font-family: inherit;
+  }
+
+  .notice { font-size: 12.5px; color: var(--muted); margin-top: 6px; padding: 6px 10px; background: var(--gray-bg); border-radius: 8px; }
+  .notice.warn { background: var(--amber-bg); color: var(--amber); }
+  .notice + .notice { margin-top: 4px; }
+
+  .preview-scroll { overflow-x: auto; margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  thead th { background: #fafbfc; font-weight: 700; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .03em; position: relative; }
+  tbody tr:hover { background: #fbfbfc; }
+
+  .col-resizer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 8px;
+    cursor: col-resize;
+    user-select: none;
+    touch-action: none;
+  }
+  .col-resizer:hover, .col-resizer.resizing { background: var(--pink); opacity: .5; }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .toolbar .field { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+  .toolbar .spacer { flex: 1; }
+  .btn {
+    background: linear-gradient(90deg, var(--pink), var(--purple));
+    color: #fff;
+    border: none;
+    border-radius: 9px;
+    padding: 9px 16px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .summary-line { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { color: var(--pink); }
+  th.sortable .arrow { font-size: 10px; margin-left: 3px; }
+
+  .verdict-pill {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .verdict-scale { background: var(--green-bg); color: var(--green); }
+  .verdict-fetrap { background: var(--amber-bg); color: var(--amber); }
+  .verdict-begem { background: var(--blue-bg); color: var(--blue); }
+  .verdict-kill { background: var(--gray-bg); color: var(--gray); }
+
+  .empty-state { color: var(--muted); font-size: 14px; padding: 30px; text-align: center; background: var(--card); border: 1px dashed var(--border); border-radius: 12px; }
+
+  details.unmatched { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 4px 16px 14px; margin-bottom: 14px; }
+  details.unmatched summary { cursor: pointer; padding: 12px 0; font-weight: 700; font-size: 13.5px; color: var(--text); }
+  details.unmatched summary .count { color: var(--muted); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Creative Performance Merger</h1>
+  </header>
+  <p class="subtitle">Upload the Keitaro (FE) and Looker (BE) exports for the same date range — match by Sub ID 5 / EF Sub5 and see which creatives are safe to scale.</p>
+
+  <div class="legend">
+    <div style="margin-bottom:8px;"><b>FE</b> = ad spend vs. revenue. <b>BE</b> = predicted revenue forecast.</div>
+    <div>
+      <span class="verdict-key"><span class="swatch" style="background:var(--green)"></span>Scale — positive on both</span>
+      <span class="verdict-key"><span class="swatch" style="background:var(--amber)"></span>Front-end positive — looks good on FE, BE disagrees</span>
+      <span class="verdict-key"><span class="swatch" style="background:var(--blue)"></span>Backend hidden gem — underrated by FE, BE likes it</span>
+      <span class="verdict-key"><span class="swatch" style="background:var(--gray)"></span>Kill — negative on both</span>
+    </div>
+  </div>
+
+  <section>
+    <h2>1. Upload reports</h2>
+    <div class="grid2" id="uploadGrid"></div>
+  </section>
+
+  <section id="resultsSection">
+    <h2>2. Results</h2>
+    <div id="resultsBody"></div>
+  </section>
+</div>
+
+<script>
+/* ---------- Config: drives mapping UI, aggregation, and rendering ---------- */
+const REPORT_CONFIGS = {
+  keitaro: {
+    key: 'keitaro',
+    label: 'Keitaro report (FE)',
+    joinKeyLabel: 'Sub ID 5',
+    fields: [
+      { key: 'joinKey',  label: 'Sub ID 5', keywords: ['sub id 5', 'sub5', 'subid5', 'sub_id_5'], agg: 'join' },
+      { key: 'revenue',  label: 'Revenue',   keywords: ['revenue', 'rev'],                          agg: 'sum' },
+      { key: 'roi',      label: 'ROI',       keywords: ['roi'],                                     agg: 'first', isRoi: true },
+    ],
+  },
+  looker: {
+    key: 'looker',
+    label: 'Looker report (BE)',
+    joinKeyLabel: 'EF Sub5',
+    fields: [
+      { key: 'joinKey',          label: 'EF Sub5',            keywords: ['ef sub5', 'sub5', 'subid5', 'ef_sub5'], agg: 'join' },
+      { key: 'predictedRevenue', label: 'Predicted Revenue',  keywords: ['predicted', 'forecast', 'predicted revenue', 'revenue'], agg: 'sum' },
+      { key: 'roi',              label: 'ROI',                keywords: ['roi'],                                  agg: 'first', isRoi: true },
+    ],
+  },
+};
+
+/* ---------- App state ---------- */
+const DEFAULT_THRESHOLD = 0;
+
+const state = {
+  keitaro: { fileName: null, headers: [], rows: [], mapping: {} },
+  looker:  { fileName: null, headers: [], rows: [], mapping: {} },
+  threshold: DEFAULT_THRESHOLD,
+  filter: 'All',
+  sort: { key: null, dir: 1 },
+  columnWidths: { merged: {}, feOnly: {}, beOnly: {} },
+};
+
+/* ---------- Parsing ---------- */
+function parseCsv(file) {
+  return new Promise((resolve, reject) => {
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: true,
+      transformHeader: h => String(h).replace(/^﻿/, '').trim(),
+      complete: results => resolve({ headers: results.meta.fields || [], rows: results.data }),
+      error: err => reject(err),
+    });
+  });
+}
+
+function parseXlsx(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
+        const headerRow = XLSX.utils.sheet_to_json(ws, { header: 1 })[0] || [];
+        const headers = rows.length ? Object.keys(rows[0]) : headerRow.map(String);
+        resolve({ headers, rows });
+      } catch (err) { reject(err); }
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function parseFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext === 'csv') return parseCsv(file);
+  if (ext === 'xlsx' || ext === 'xls') return parseXlsx(file);
+  return Promise.reject(new Error('Unsupported file type: ' + ext));
+}
+
+/* ---------- Column auto-detection ---------- */
+function normalizeHeader(h) {
+  return String(h || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function autoDetectColumn(headers, keywords) {
+  let best = null, bestScore = 0;
+  for (const h of headers) {
+    const nh = normalizeHeader(h);
+    for (const kw of keywords) {
+      const nkw = normalizeHeader(kw);
+      let score = 0;
+      if (nh === nkw) score = 100;
+      else if (nh.includes(nkw)) score = 60;
+      else if (nkw.includes(nh) && nh.length > 2) score = 40;
+      if (score > bestScore) { bestScore = score; best = h; }
+    }
+  }
+  return best;
+}
+
+/* ---------- Number / ROI parsing ---------- */
+function parseNumber(raw) {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'number') return isNaN(raw) ? null : raw;
+  let s = String(raw).trim();
+  if (s === '') return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+  s = s.replace(/[^0-9.\-]/g, '');
+  if (s === '' || s === '-') return null;
+  const n = parseFloat(s);
+  if (isNaN(n)) return null;
+  return neg ? -Math.abs(n) : n;
+}
+
+function analyzeRoiConvention(rawValues) {
+  const hasPercentSign = rawValues.some(v => typeof v === 'string' && v.includes('%'));
+  if (hasPercentSign) {
+    return { convention: 'percent-sign (e.g. "15%")', normalize: raw => { const n = parseNumber(raw); return n === null ? null : n / 100; } };
+  }
+  const nums = rawValues.map(parseNumber).filter(n => n !== null);
+  const abs = nums.map(Math.abs).sort((a, b) => a - b);
+  const median = abs.length ? abs[Math.floor(abs.length / 2)] : 0;
+  if (median > 3) {
+    return { convention: 'whole-number percent (e.g. "15" = 15%)', normalize: raw => { const n = parseNumber(raw); return n === null ? null : n / 100; } };
+  }
+  return { convention: 'decimal fraction (e.g. "0.15")', normalize: raw => parseNumber(raw) };
+}
+
+/* ---------- Aggregation (dedupe + sum by join key) ---------- */
+function aggregateReport(rows, mapping, config) {
+  const roiField = config.fields.find(f => f.isRoi);
+  const sumFields = config.fields.filter(f => f.agg === 'sum');
+  const roiConv = analyzeRoiConvention(rows.map(r => r[mapping[roiField.key]]));
+
+  const map = new Map();
+  let skipped = 0;
+
+  for (const row of rows) {
+    const rawKey = row[mapping.joinKey];
+    const keyStr = (rawKey === null || rawKey === undefined) ? '' : String(rawKey).trim();
+    if (keyStr === '') { skipped++; continue; }
+    const norm = keyStr.toLowerCase();
+
+    if (!map.has(norm)) {
+      const entry = { originalKey: keyStr, count: 1, roi: roiConv.normalize(row[mapping[roiField.key]]) };
+      for (const f of sumFields) entry[f.key] = parseNumber(row[mapping[f.key]]) || 0;
+      map.set(norm, entry);
+    } else {
+      const entry = map.get(norm);
+      entry.count += 1;
+      for (const f of sumFields) entry[f.key] += (parseNumber(row[mapping[f.key]]) || 0);
+    }
+  }
+
+  const duplicates = [...map.values()].filter(e => e.count > 1).length;
+  return { map, skipped, duplicates, roiConvention: roiConv.convention };
+}
+
+/* ---------- Matching ---------- */
+function matchReports(feAgg, beAgg) {
+  const matched = [];
+  const feOnlyKeys = new Set(feAgg.map.keys());
+  const beOnlyKeys = new Set(beAgg.map.keys());
+
+  for (const [norm, feEntry] of feAgg.map) {
+    if (beAgg.map.has(norm)) {
+      const beEntry = beAgg.map.get(norm);
+      matched.push({
+        creativeId: feEntry.originalKey,
+        feRevenue: feEntry.revenue,
+        feRoi: feEntry.roi,
+        bePredictedRevenue: beEntry.predictedRevenue,
+        beRoi: beEntry.roi,
+      });
+      feOnlyKeys.delete(norm);
+      beOnlyKeys.delete(norm);
+    }
+  }
+  const feOnly = [...feOnlyKeys].map(k => feAgg.map.get(k));
+  const beOnly = [...beOnlyKeys].map(k => beAgg.map.get(k));
+  return { matched, feOnly, beOnly };
+}
+
+/* ---------- Classification ---------- */
+function classifyVerdict(feRoi, beRoi, threshold) {
+  const feOk = feRoi !== null && feRoi > threshold;
+  const beOk = beRoi !== null && beRoi > threshold;
+  if (feOk && beOk) return 'Scale';
+  if (feOk && !beOk) return 'Front-end positive';
+  if (!feOk && beOk) return 'Backend hidden gem';
+  return 'Kill';
+}
+
+const VERDICT_CLASS = {
+  'Scale': 'verdict-scale',
+  'Front-end positive': 'verdict-fetrap',
+  'Backend hidden gem': 'verdict-begem',
+  'Kill': 'verdict-kill',
+};
+
+/* ---------- Formatting ---------- */
+function fmtMoney(n) {
+  if (n === null || n === undefined || isNaN(n)) return '—';
+  return '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function fmtPct(n) {
+  if (n === null || n === undefined || isNaN(n)) return '—';
+  return (n * 100).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+}
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ---------- Upload UI ---------- */
+const uploadGrid = document.getElementById('uploadGrid');
+Object.values(REPORT_CONFIGS).forEach(config => {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `
+    <h3>${escHtml(config.label)}</h3>
+    <div class="dropzone" id="dz-${config.key}">
+      <div><strong>Drop file here</strong> or click to browse</div>
+      <div style="margin-top:4px;font-size:12px;">.csv or .xlsx</div>
+      <input type="file" id="input-${config.key}" accept=".csv,.xlsx,.xls" />
+    </div>
+    <div id="status-${config.key}"></div>
+    <div id="notices-${config.key}"></div>
+  `;
+  uploadGrid.appendChild(card);
+
+  const dz = card.querySelector(`#dz-${config.key}`);
+  const input = card.querySelector(`#input-${config.key}`);
+  dz.addEventListener('click', () => input.click());
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault();
+    dz.classList.remove('drag-over');
+    if (e.dataTransfer.files.length) handleFile(config.key, e.dataTransfer.files[0]);
+  });
+  input.addEventListener('change', e => {
+    if (e.target.files.length) handleFile(config.key, e.target.files[0]);
+  });
+});
+
+function handleFile(reportKey, file) {
+  const config = REPORT_CONFIGS[reportKey];
+  parseFile(file).then(({ headers, rows }) => {
+    state[reportKey].fileName = file.name;
+    state[reportKey].headers = headers;
+    state[reportKey].rows = rows;
+    state[reportKey].mapping = {};
+    config.fields.forEach(f => {
+      state[reportKey].mapping[f.key] = autoDetectColumn(headers, f.keywords) || headers[0] || null;
+    });
+    renderFileStatus(reportKey);
+    refreshFileNotices(reportKey);
+    recomputeAndRender();
+  }).catch(err => {
+    alert('Could not read "' + file.name + '": ' + err.message);
+  });
+}
+
+function renderFileStatus(reportKey) {
+  const s = state[reportKey];
+  const el = document.getElementById('status-' + reportKey);
+  if (!s.fileName) { el.innerHTML = ''; return; }
+  el.innerHTML = `
+    <div class="file-status">
+      <span>${escHtml(s.fileName)} — ${s.rows.length.toLocaleString()} rows</span>
+      <button type="button" onclick="clearFile('${reportKey}')">Change file</button>
+    </div>`;
+}
+
+function clearFile(reportKey) {
+  state[reportKey] = { fileName: null, headers: [], rows: [], mapping: {} };
+  document.getElementById('input-' + reportKey).value = '';
+  renderFileStatus(reportKey);
+  refreshFileNotices(reportKey);
+  recomputeAndRender();
+}
+
+/* ---------- Per-file notices (auto-mapped, no manual override for now) ---------- */
+function computeAgg(reportKey) {
+  const s = state[reportKey];
+  return aggregateReport(s.rows, s.mapping, REPORT_CONFIGS[reportKey]);
+}
+
+function refreshFileNotices(reportKey) {
+  const el = document.getElementById('notices-' + reportKey);
+  if (!el) return;
+  if (!state[reportKey].fileName) { el.innerHTML = ''; return; }
+  renderAggNotices(reportKey, computeAgg(reportKey));
+}
+
+/* ---------- Recompute + results rendering ---------- */
+let lastMerged = [];
+
+function recomputeAndRender() {
+  const fe = state.keitaro, be = state.looker;
+  const resultsBody = document.getElementById('resultsBody');
+  const feReady = fe.fileName && fe.headers.length;
+  const beReady = be.fileName && be.headers.length;
+
+  if (!feReady || !beReady) {
+    resultsBody.innerHTML = `<div class="empty-state">Upload both reports to see the merged FE/BE comparison.</div>`;
+    lastMerged = [];
+    return;
+  }
+
+  const feAgg = computeAgg('keitaro');
+  const beAgg = computeAgg('looker');
+
+  renderAggNotices('keitaro', feAgg);
+  renderAggNotices('looker', beAgg);
+
+  const { matched, feOnly, beOnly } = matchReports(feAgg, beAgg);
+  const merged = matched.map(row => ({ ...row, verdict: classifyVerdict(row.feRoi, row.beRoi, state.threshold) }));
+  lastMerged = merged;
+
+  renderResults(merged, feOnly, beOnly, feAgg, beAgg);
+}
+
+function renderAggNotices(reportKey, agg) {
+  const el = document.getElementById('notices-' + reportKey);
+  if (!el) return;
+  let html = '';
+  if (agg.skipped > 0) html += `<div class="notice warn">${agg.skipped} row${agg.skipped === 1 ? '' : 's'} skipped (missing join key).</div>`;
+  if (agg.duplicates > 0) html += `<div class="notice">${agg.duplicates} duplicate join-key value${agg.duplicates === 1 ? '' : 's'} found — revenue summed, first ROI kept.</div>`;
+  html += `<div class="notice">Detected ROI format: ${escHtml(agg.roiConvention)}.</div>`;
+  el.innerHTML = html;
+}
+
+function renderResults(merged, feOnly, beOnly, feAgg, beAgg) {
+  const resultsBody = document.getElementById('resultsBody');
+
+  const filtered = state.filter === 'All' ? merged : merged.filter(r => r.verdict === state.filter);
+  const sorted = applySort(filtered.slice());
+
+  const rowsHtml = sorted.length ? sorted.map(r => `
+    <tr>
+      <td>${escHtml(r.creativeId)}</td>
+      <td>${fmtMoney(r.feRevenue)}</td>
+      <td>${fmtPct(r.feRoi)}</td>
+      <td>${fmtMoney(r.bePredictedRevenue)}</td>
+      <td>${fmtPct(r.beRoi)}</td>
+      <td><span class="verdict-pill ${VERDICT_CLASS[r.verdict]}">${escHtml(r.verdict)}</span></td>
+    </tr>`).join('') : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No rows match this filter.</td></tr>`;
+
+  const cols = [
+    { key: 'creativeId', label: 'Creative ID' },
+    { key: 'feRevenue', label: 'FE Revenue' },
+    { key: 'feRoi', label: 'FE ROI' },
+    { key: 'bePredictedRevenue', label: 'BE Predicted Revenue' },
+    { key: 'beRoi', label: 'BE ROI' },
+    { key: 'verdict', label: 'Verdict' },
+  ];
+  const theadHtml = cols.map(c => {
+    const active = state.sort.key === c.key;
+    const arrow = active ? (state.sort.dir === 1 ? '▲' : '▼') : '';
+    const w = state.columnWidths.merged[c.key];
+    const widthStyle = w ? ` style="width:${w}px;"` : '';
+    return `<th class="sortable" data-key="${c.key}"${widthStyle}>${escHtml(c.label)}<span class="arrow">${arrow}</span></th>`;
+  }).join('');
+
+  resultsBody.innerHTML = `
+    <div class="toolbar">
+      <div class="field">
+        <label for="verdictFilter">Verdict</label>
+        <select id="verdictFilter">
+          ${['All', 'Scale', 'Front-end positive', 'Backend hidden gem', 'Kill'].map(v => `<option value="${v}" ${state.filter === v ? 'selected' : ''}>${v}</option>`).join('')}
+        </select>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn" id="exportBtn" ${sorted.length ? '' : 'disabled'}>Export CSV</button>
+    </div>
+    <div class="summary-line">
+      ${merged.length} matched creative${merged.length === 1 ? '' : 's'} &middot;
+      ${feOnly.length} FE-only unmatched &middot;
+      ${beOnly.length} BE-only unmatched
+      ${state.filter !== 'All' ? ` &middot; showing ${sorted.length} after filter` : ''}
+    </div>
+    <div class="preview-scroll">
+      <table>
+        <thead><tr>${theadHtml}</tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+
+    <details class="unmatched">
+      <summary>Unmatched — Keitaro (FE) only <span class="count">(${feOnly.length})</span></summary>
+      ${renderUnmatchedTable(feOnly, 'revenue', 'FE Revenue', 'FE ROI', 'feOnly')}
+    </details>
+    <details class="unmatched">
+      <summary>Unmatched — Looker (BE) only <span class="count">(${beOnly.length})</span></summary>
+      ${renderUnmatchedTable(beOnly, 'predictedRevenue', 'BE Predicted Revenue', 'BE ROI', 'beOnly')}
+    </details>
+  `;
+
+  document.getElementById('verdictFilter').addEventListener('change', e => {
+    state.filter = e.target.value;
+    renderResults(lastMerged, feOnly, beOnly, feAgg, beAgg);
+  });
+  resultsBody.querySelectorAll('th.sortable').forEach(th => {
+    th.addEventListener('click', () => {
+      const key = th.dataset.key;
+      if (state.sort.key === key) state.sort.dir *= -1;
+      else state.sort = { key, dir: 1 };
+      renderResults(lastMerged, feOnly, beOnly, feAgg, beAgg);
+    });
+  });
+  const exportBtn = document.getElementById('exportBtn');
+  if (exportBtn) exportBtn.addEventListener('click', () => exportCsv(sorted));
+
+  const mergedTable = resultsBody.querySelector('.preview-scroll table');
+  makeColumnsResizable(mergedTable, cols.map(c => c.key), 'merged');
+  resultsBody.querySelectorAll('details.unmatched table').forEach((table, i) => {
+    makeColumnsResizable(table, null, i === 0 ? 'feOnly' : 'beOnly');
+  });
+}
+
+function renderUnmatchedTable(entries, revenueKey, revenueLabel, roiLabel, widthKey) {
+  if (!entries.length) return `<div class="notice">None.</div>`;
+  const rows = entries.map(e => `
+    <tr>
+      <td>${escHtml(e.originalKey)}</td>
+      <td>${fmtMoney(e[revenueKey])}</td>
+      <td>${fmtPct(e.roi)}</td>
+      ${e.count > 1 ? `<td>${e.count}</td>` : '<td>—</td>'}
+    </tr>`).join('');
+  const headers = ['Creative ID', revenueLabel, roiLabel, 'Dup rows'];
+  const widths = state.columnWidths[widthKey] || {};
+  const theadHtml = headers.map((h, i) => {
+    const w = widths[i];
+    return `<th${w ? ` style="width:${w}px;"` : ''}>${escHtml(h)}</th>`;
+  }).join('');
+  return `
+    <div class="preview-scroll"><table>
+      <thead><tr>${theadHtml}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+}
+
+/* ---------- Column resizing (drag handle on each th) ---------- */
+function makeColumnsResizable(table, keys, widthStateKey) {
+  if (!table) return;
+  const ths = [...table.querySelectorAll('thead th')];
+  const saved = state.columnWidths[widthStateKey] || {};
+
+  // Capture each column's natural (content-driven) width before locking the
+  // table to a fixed layout, so switching to fixed doesn't truncate columns
+  // that haven't been manually resized yet.
+  const widths = ths.map((th, i) => {
+    const key = keys ? keys[i] : i;
+    return saved[key] || th.offsetWidth;
+  });
+  ths.forEach((th, i) => { th.style.width = widths[i] + 'px'; });
+  table.style.tableLayout = 'fixed';
+
+  ths.forEach((th, i) => {
+    const key = keys ? keys[i] : i;
+    const resizer = document.createElement('span');
+    resizer.className = 'col-resizer';
+    resizer.addEventListener('mousedown', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.pageX;
+      const startWidth = th.offsetWidth;
+      resizer.classList.add('resizing');
+      function onMove(ev) {
+        th.style.width = Math.max(60, startWidth + (ev.pageX - startX)) + 'px';
+      }
+      function onUp() {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        resizer.classList.remove('resizing');
+        state.columnWidths[widthStateKey][key] = th.offsetWidth;
+      }
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+    resizer.addEventListener('click', e => e.stopPropagation());
+    th.appendChild(resizer);
+  });
+}
+
+function applySort(rows) {
+  const { key, dir } = state.sort;
+  if (!key) return rows;
+  return rows.sort((a, b) => {
+    let av = a[key], bv = b[key];
+    if (typeof av === 'string') av = av.toLowerCase();
+    if (typeof bv === 'string') bv = bv.toLowerCase();
+    if (av === null || av === undefined) av = -Infinity;
+    if (bv === null || bv === undefined) bv = -Infinity;
+    if (av < bv) return -1 * dir;
+    if (av > bv) return 1 * dir;
+    return 0;
+  });
+}
+
+/* ---------- CSV export ---------- */
+function exportCsv(rows) {
+  const data = rows.map(r => ({
+    'Creative ID': r.creativeId,
+    'FE Revenue': r.feRevenue !== null ? r.feRevenue.toFixed(2) : '',
+    'FE ROI': r.feRoi !== null ? (r.feRoi * 100).toFixed(2) + '%' : '',
+    'BE Predicted Revenue': r.bePredictedRevenue !== null ? r.bePredictedRevenue.toFixed(2) : '',
+    'BE ROI': r.beRoi !== null ? (r.beRoi * 100).toFixed(2) + '%' : '',
+    'Verdict': r.verdict,
+  }));
+  const csv = Papa.unparse(data);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'creative-fe-be-merged.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/* ---------- Init ---------- */
+recomputeAndRender();
+</script>
+</body>
+</html>
