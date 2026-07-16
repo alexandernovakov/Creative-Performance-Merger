@@ -162,6 +162,13 @@
   }
   .toolbar .field { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
   .toolbar .spacer { flex: 1; }
+  .inline-check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .inline-check input { cursor: pointer; }
+
+  .toolbar-columns { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; font-size: 13px; }
+  .toolbar-columns .col-label { color: var(--muted); font-weight: 600; }
+  .col-toggle { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--text); }
+  .col-toggle input { cursor: pointer; }
   .btn {
     background: linear-gradient(90deg, var(--pink), var(--purple));
     color: #fff;
@@ -227,7 +234,7 @@
 </div>
 
 <script>
-/* ---------- Config: drives mapping UI, aggregation, and rendering ---------- */
+/* ---------- Config: drives auto-mapping, aggregation, and rendering ---------- */
 const REPORT_CONFIGS = {
   keitaro: {
     key: 'keitaro',
@@ -235,8 +242,12 @@ const REPORT_CONFIGS = {
     joinKeyLabel: 'Sub ID 5',
     fields: [
       { key: 'joinKey',  label: 'Sub ID 5', keywords: ['sub id 5', 'sub5', 'subid5', 'sub_id_5'], agg: 'join' },
-      { key: 'revenue',  label: 'Revenue',   keywords: ['revenue', 'rev'],                          agg: 'sum' },
-      { key: 'roi',      label: 'ROI',       keywords: ['roi'],                                     agg: 'first', isRoi: true },
+      { key: 'revenue',  label: 'Revenue',  keywords: ['revenue', 'rev'],            agg: 'sum',   core: true },
+      { key: 'roi',      label: 'ROI',      keywords: ['roi'],                       agg: 'first', core: true, isRoi: true },
+      { key: 'dois',     label: 'DOIs',     keywords: ['conversions', 'conversion', 'conv', 'dois', 'doi', 'double opt in', 'double opt ins'], agg: 'sum' },
+      { key: 'cost',     label: 'Cost',     keywords: ['cost', 'spend', 'ad spend'], agg: 'sum' },
+      { key: 'profit',   label: 'Profit',   keywords: ['profit', 'p/l (all)', 'p/l', 'pl all', 'p&l'], agg: 'sum' },
+      { key: 'country',  label: 'Country (Offer Group)', keywords: ['country', 'offer group'], agg: 'first', isCountry: true },
     ],
   },
   looker: {
@@ -245,11 +256,62 @@ const REPORT_CONFIGS = {
     joinKeyLabel: 'EF Sub5',
     fields: [
       { key: 'joinKey',          label: 'EF Sub5',            keywords: ['ef sub5', 'sub5', 'subid5', 'ef_sub5'], agg: 'join' },
-      { key: 'predictedRevenue', label: 'Predicted Revenue',  keywords: ['predicted', 'forecast', 'predicted revenue', 'revenue'], agg: 'sum' },
-      { key: 'roi',              label: 'ROI',                keywords: ['roi'],                                  agg: 'first', isRoi: true },
+      { key: 'predictedRevenue', label: 'Predicted Revenue',  keywords: ['predicted', 'forecast', 'predicted revenue', 'revenue'], agg: 'sum', core: true },
+      { key: 'roi',              label: 'ROI',                keywords: ['roi'],            agg: 'first', core: true, isRoi: true },
+      { key: 'dois',             label: 'DOIs',               keywords: ['dois', 'doi', 'double opt in', 'double opt ins'], agg: 'sum' },
+      { key: 'country',          label: 'Country (MB Offer Geo)', keywords: ['mb offer geo', 'offer geo', 'country'], agg: 'first', isCountry: true },
     ],
   },
 };
+
+/* ---------- Result columns: single source of truth for render + sort + export + visibility ---------- */
+const FORMATTERS = {
+  text:  { fmt: v => escHtml(v === null || v === undefined || v === '' ? '—' : v), csv: v => v ?? '' },
+  money: { fmt: fmtMoney, csv: n => (n === null || n === undefined || isNaN(n)) ? '' : n.toFixed(2) },
+  pct:   { fmt: fmtPct,   csv: n => (n === null || n === undefined || isNaN(n)) ? '' : (n * 100).toFixed(2) + '%' },
+  count: { fmt: fmtNum,   csv: n => (n === null || n === undefined || isNaN(n)) ? '' : String(n) },
+};
+
+const RESULT_COLUMNS = [
+  { key: 'creativeId',       label: 'Creative ID',          type: 'text',  always: true, sourceField: 'originalKey' },
+  { key: 'country',          label: 'Country',              type: 'text',  countryOnly: true, sourceField: 'country' },
+  { key: 'feDois',           label: 'FE DOIs',               type: 'count', optional: 'keitaro:dois', sourceField: 'dois' },
+  { key: 'feRevenue',        label: 'FE Revenue',           type: 'money', always: true, sourceField: 'revenue' },
+  { key: 'feCost',           label: 'FE Cost',               type: 'money', optional: 'keitaro:cost', sourceField: 'cost' },
+  { key: 'feProfit',         label: 'FE Profit',             type: 'money', optional: 'keitaro:profit', sourceField: 'profit' },
+  { key: 'feRoi',            label: 'FE ROI',                type: 'pct',   always: true, sourceField: 'roi' },
+  { key: 'beDois',           label: 'BE DOIs',               type: 'count', optional: 'looker:dois', sourceField: 'dois' },
+  { key: 'bePredictedRevenue', label: 'BE Predicted Revenue', type: 'money', always: true, sourceField: 'predictedRevenue' },
+  { key: 'beRoi',            label: 'BE ROI',                type: 'pct',   always: true, sourceField: 'roi' },
+  { key: 'verdict',          label: 'Verdict',               type: 'verdict', always: true },
+];
+
+function getVisibleColumns(countryEnabled) {
+  return RESULT_COLUMNS.filter(c => {
+    if (c.countryOnly) return countryEnabled && state.visibleColumns.country !== false;
+    if (c.optional) {
+      const [reportKey, fieldKey] = c.optional.split(':');
+      if (!state[reportKey].mapping[fieldKey]) return false;
+      return state.visibleColumns[c.key] !== false;
+    }
+    return true;
+  });
+}
+
+function getAvailableOptionalColumns(countryEnabled) {
+  return RESULT_COLUMNS.filter(c => {
+    if (c.countryOnly) return countryEnabled;
+    if (c.optional) {
+      const [reportKey, fieldKey] = c.optional.split(':');
+      return Boolean(state[reportKey].mapping[fieldKey]);
+    }
+    return false;
+  });
+}
+
+function getUnmatchedColumns(prefix, countryEnabled) {
+  return getVisibleColumns(countryEnabled).filter(c => c.key === 'creativeId' || c.key === 'country' || c.key.startsWith(prefix));
+}
 
 /* ---------- App state ---------- */
 const DEFAULT_THRESHOLD = 0;
@@ -259,8 +321,11 @@ const state = {
   looker:  { fileName: null, headers: [], rows: [], mapping: {} },
   threshold: DEFAULT_THRESHOLD,
   filter: 'All',
+  countryFilter: 'All',
   sort: { key: null, dir: 1 },
   columnWidths: { merged: {}, feOnly: {}, beOnly: {} },
+  visibleColumns: {},
+  useCountryMatch: true,
 };
 
 /* ---------- Parsing ---------- */
@@ -338,6 +403,20 @@ function parseNumber(raw) {
   return neg ? -Math.abs(n) : n;
 }
 
+function normalizeCountry(raw) {
+  return String(raw === null || raw === undefined ? '' : raw).trim().toUpperCase();
+}
+
+/* True if `normalizedValue` equals `code`, or contains it as a standalone
+   token (e.g. code "US" matches inside "DirtyFlings - PPL DOI - US - [Responsive]"
+   but not inside "AUSTRALIA", since token-splitting only sees whole words). */
+function countryTokenMatches(code, normalizedValue) {
+  if (code === '') return normalizedValue === '';
+  if (normalizedValue === code) return true;
+  const tokens = normalizedValue.split(/[^A-Z0-9]+/).filter(Boolean);
+  return tokens.includes(code);
+}
+
 function analyzeRoiConvention(rawValues) {
   const hasPercentSign = rawValues.some(v => typeof v === 'string' && v.includes('%'));
   if (hasPercentSign) {
@@ -352,10 +431,13 @@ function analyzeRoiConvention(rawValues) {
   return { convention: 'decimal fraction (e.g. "0.15")', normalize: raw => parseNumber(raw) };
 }
 
-/* ---------- Aggregation (dedupe + sum by join key) ---------- */
-function aggregateReport(rows, mapping, config) {
+/* ---------- Aggregation (dedupe + sum by join key, optionally + country) ---------- */
+function aggregateReport(rows, mapping, config, opts) {
+  opts = opts || {};
+  const includeCountry = Boolean(opts.includeCountry);
   const roiField = config.fields.find(f => f.isRoi);
-  const sumFields = config.fields.filter(f => f.agg === 'sum');
+  const countryField = config.fields.find(f => f.isCountry);
+  const sumFields = config.fields.filter(f => f.agg === 'sum' && mapping[f.key]);
   const roiConv = analyzeRoiConvention(rows.map(r => r[mapping[roiField.key]]));
 
   const map = new Map();
@@ -365,14 +447,27 @@ function aggregateReport(rows, mapping, config) {
     const rawKey = row[mapping.joinKey];
     const keyStr = (rawKey === null || rawKey === undefined) ? '' : String(rawKey).trim();
     if (keyStr === '') { skipped++; continue; }
-    const norm = keyStr.toLowerCase();
+    const creativeNorm = keyStr.toLowerCase();
 
-    if (!map.has(norm)) {
-      const entry = { originalKey: keyStr, count: 1, roi: roiConv.normalize(row[mapping[roiField.key]]) };
+    let countryRaw = null, countryNorm = '';
+    if (includeCountry && countryField && mapping[countryField.key]) {
+      countryRaw = row[mapping[countryField.key]];
+      countryNorm = normalizeCountry(countryRaw);
+    }
+    const compositeKey = includeCountry ? creativeNorm + '||' + countryNorm : creativeNorm;
+
+    if (!map.has(compositeKey)) {
+      const entry = {
+        originalKey: keyStr,
+        country: countryRaw !== null && countryRaw !== undefined ? String(countryRaw).trim() : null,
+        countryNorm,
+        count: 1,
+        roi: roiConv.normalize(row[mapping[roiField.key]]),
+      };
       for (const f of sumFields) entry[f.key] = parseNumber(row[mapping[f.key]]) || 0;
-      map.set(norm, entry);
+      map.set(compositeKey, entry);
     } else {
-      const entry = map.get(norm);
+      const entry = map.get(compositeKey);
       entry.count += 1;
       for (const f of sumFields) entry[f.key] += (parseNumber(row[mapping[f.key]]) || 0);
     }
@@ -382,22 +477,49 @@ function aggregateReport(rows, mapping, config) {
   return { map, skipped, duplicates, roiConvention: roiConv.convention };
 }
 
+/* Like aggregateReport, but keeps every row ungrouped (keyed only by creative)
+   so its country field can be matched against the other side's country codes
+   at merge time instead of being pre-normalized into a group key. */
+function buildCandidates(rows, mapping, config) {
+  const roiField = config.fields.find(f => f.isRoi);
+  const countryField = config.fields.find(f => f.isCountry);
+  const sumFields = config.fields.filter(f => f.agg === 'sum' && mapping[f.key]);
+  const roiConv = analyzeRoiConvention(rows.map(r => r[mapping[roiField.key]]));
+
+  const byCreative = new Map();
+  let skipped = 0;
+
+  for (const row of rows) {
+    const rawKey = row[mapping.joinKey];
+    const keyStr = (rawKey === null || rawKey === undefined) ? '' : String(rawKey).trim();
+    if (keyStr === '') { skipped++; continue; }
+    const creativeNorm = keyStr.toLowerCase();
+    const countryRaw = countryField && mapping[countryField.key] ? row[mapping[countryField.key]] : null;
+
+    const entry = {
+      originalKey: keyStr,
+      country: countryRaw !== null && countryRaw !== undefined ? String(countryRaw).trim() : null,
+      countryNorm: normalizeCountry(countryRaw),
+      roi: roiConv.normalize(row[mapping[roiField.key]]),
+    };
+    for (const f of sumFields) entry[f.key] = parseNumber(row[mapping[f.key]]) || 0;
+
+    if (!byCreative.has(creativeNorm)) byCreative.set(creativeNorm, []);
+    byCreative.get(creativeNorm).push(entry);
+  }
+
+  return { byCreative, skipped, roiConvention: roiConv.convention };
+}
+
 /* ---------- Matching ---------- */
-function matchReports(feAgg, beAgg) {
+function matchReportsPlain(feAgg, beAgg) {
   const matched = [];
   const feOnlyKeys = new Set(feAgg.map.keys());
   const beOnlyKeys = new Set(beAgg.map.keys());
 
   for (const [norm, feEntry] of feAgg.map) {
     if (beAgg.map.has(norm)) {
-      const beEntry = beAgg.map.get(norm);
-      matched.push({
-        creativeId: feEntry.originalKey,
-        feRevenue: feEntry.revenue,
-        feRoi: feEntry.roi,
-        bePredictedRevenue: beEntry.predictedRevenue,
-        beRoi: beEntry.roi,
-      });
+      matched.push({ feEntry, beEntry: beAgg.map.get(norm) });
       feOnlyKeys.delete(norm);
       beOnlyKeys.delete(norm);
     }
@@ -405,6 +527,61 @@ function matchReports(feAgg, beAgg) {
   const feOnly = [...feOnlyKeys].map(k => feAgg.map.get(k));
   const beOnly = [...beOnlyKeys].map(k => beAgg.map.get(k));
   return { matched, feOnly, beOnly };
+}
+
+/* Country-aware matching: each FE (creative, country) group is matched
+   against Looker rows for that creative whose country field equals — or
+   contains, as a standalone token — the FE country code. Consumed Looker
+   rows are tracked so the same row can't be claimed by two country groups. */
+function matchReportsWithCountry(feAgg, candidates, lookerConfig) {
+  const sumFields = lookerConfig.fields.filter(f => f.agg === 'sum');
+  const matched = [];
+  const feOnly = [];
+  const consumed = new Set();
+
+  for (const [compositeKey, feEntry] of feAgg.map) {
+    const creativeNorm = compositeKey.split('||')[0];
+    const pool = candidates.byCreative.get(creativeNorm) || [];
+    const hits = pool.filter(c => !consumed.has(c) && countryTokenMatches(feEntry.countryNorm, c.countryNorm));
+    if (hits.length > 0) {
+      hits.forEach(c => consumed.add(c));
+      const beEntry = { roi: hits[0].roi, count: hits.length, country: hits[0].country };
+      for (const f of sumFields) {
+        beEntry[f.key] = hits.reduce((sum, h) => sum + (h[f.key] || 0), 0);
+      }
+      matched.push({ feEntry, beEntry });
+    } else {
+      feOnly.push(feEntry);
+    }
+  }
+
+  const beOnly = [];
+  for (const pool of candidates.byCreative.values()) {
+    for (const c of pool) {
+      if (!consumed.has(c)) beOnly.push(c);
+    }
+  }
+
+  return { matched, feOnly, beOnly };
+}
+
+function buildMergedRow(feEntry, beEntry, countryEnabled) {
+  const row = {
+    creativeId: feEntry.originalKey,
+    country: countryEnabled ? (feEntry.country || null) : null,
+    feRevenue: feEntry.revenue,
+    feDois: feEntry.dois,
+    feCost: feEntry.cost,
+    feProfit: feEntry.profit,
+    feRoi: feEntry.roi,
+    bePredictedRevenue: beEntry.predictedRevenue,
+    beDois: beEntry.dois,
+    beRoi: beEntry.roi,
+    feDupCount: feEntry.count,
+    beDupCount: beEntry.count,
+  };
+  row.verdict = classifyVerdict(row.feRoi, row.beRoi, state.threshold);
+  return row;
 }
 
 /* ---------- Classification ---------- */
@@ -432,6 +609,10 @@ function fmtMoney(n) {
 function fmtPct(n) {
   if (n === null || n === undefined || isNaN(n)) return '—';
   return (n * 100).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+}
+function fmtNum(n) {
+  if (n === null || n === undefined || isNaN(n)) return '—';
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 function escHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -477,7 +658,12 @@ function handleFile(reportKey, file) {
     state[reportKey].rows = rows;
     state[reportKey].mapping = {};
     config.fields.forEach(f => {
-      state[reportKey].mapping[f.key] = autoDetectColumn(headers, f.keywords) || headers[0] || null;
+      const guessed = autoDetectColumn(headers, f.keywords);
+      const isRequired = f.agg === 'join' || f.core;
+      // Required fields always get a best-guess column so the tool keeps working;
+      // optional/country fields stay unmapped rather than risk a wrong guess
+      // (e.g. a random column being mistaken for Country and corrupting matches).
+      state[reportKey].mapping[f.key] = guessed || (isRequired ? (headers[0] || null) : null);
     });
     renderFileStatus(reportKey);
     refreshFileNotices(reportKey);
@@ -534,17 +720,27 @@ function recomputeAndRender() {
     return;
   }
 
-  const feAgg = computeAgg('keitaro');
-  const beAgg = computeAgg('looker');
+  const countryAvailable = Boolean(fe.mapping.country) && Boolean(be.mapping.country);
+  const countryEnabled = countryAvailable && state.useCountryMatch;
 
+  const feAgg = aggregateReport(fe.rows, fe.mapping, REPORT_CONFIGS.keitaro, { includeCountry: countryEnabled });
   renderAggNotices('keitaro', feAgg);
-  renderAggNotices('looker', beAgg);
 
-  const { matched, feOnly, beOnly } = matchReports(feAgg, beAgg);
-  const merged = matched.map(row => ({ ...row, verdict: classifyVerdict(row.feRoi, row.beRoi, state.threshold) }));
+  let matchResult;
+  if (countryEnabled) {
+    const candidates = buildCandidates(be.rows, be.mapping, REPORT_CONFIGS.looker);
+    renderAggNotices('looker', { skipped: candidates.skipped, duplicates: 0, roiConvention: candidates.roiConvention });
+    matchResult = matchReportsWithCountry(feAgg, candidates, REPORT_CONFIGS.looker);
+  } else {
+    const beAgg = aggregateReport(be.rows, be.mapping, REPORT_CONFIGS.looker, { includeCountry: false });
+    renderAggNotices('looker', beAgg);
+    matchResult = matchReportsPlain(feAgg, beAgg);
+  }
+
+  const merged = matchResult.matched.map(({ feEntry, beEntry }) => buildMergedRow(feEntry, beEntry, countryEnabled));
   lastMerged = merged;
 
-  renderResults(merged, feOnly, beOnly, feAgg, beAgg);
+  renderResults(merged, matchResult.feOnly, matchResult.beOnly, countryEnabled, countryAvailable);
 }
 
 function renderAggNotices(reportKey, agg) {
@@ -557,30 +753,21 @@ function renderAggNotices(reportKey, agg) {
   el.innerHTML = html;
 }
 
-function renderResults(merged, feOnly, beOnly, feAgg, beAgg) {
+function renderResults(merged, feOnly, beOnly, countryEnabled, countryAvailable) {
   const resultsBody = document.getElementById('resultsBody');
 
-  const filtered = state.filter === 'All' ? merged : merged.filter(r => r.verdict === state.filter);
+  const matchedCountries = countryEnabled ? [...new Set(merged.map(r => r.country).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : [];
+  const filtered = merged.filter(r =>
+    (state.filter === 'All' || r.verdict === state.filter) &&
+    (!countryEnabled || state.countryFilter === 'All' || r.country === state.countryFilter)
+  );
   const sorted = applySort(filtered.slice());
+  const cols = getVisibleColumns(countryEnabled);
 
   const rowsHtml = sorted.length ? sorted.map(r => `
-    <tr>
-      <td>${escHtml(r.creativeId)}</td>
-      <td>${fmtMoney(r.feRevenue)}</td>
-      <td>${fmtPct(r.feRoi)}</td>
-      <td>${fmtMoney(r.bePredictedRevenue)}</td>
-      <td>${fmtPct(r.beRoi)}</td>
-      <td><span class="verdict-pill ${VERDICT_CLASS[r.verdict]}">${escHtml(r.verdict)}</span></td>
-    </tr>`).join('') : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No rows match this filter.</td></tr>`;
+    <tr>${cols.map(c => `<td>${renderMergedCell(c, r)}</td>`).join('')}</tr>`).join('')
+    : `<tr><td colspan="${cols.length}" style="text-align:center;color:var(--muted);">No rows match this filter.</td></tr>`;
 
-  const cols = [
-    { key: 'creativeId', label: 'Creative ID' },
-    { key: 'feRevenue', label: 'FE Revenue' },
-    { key: 'feRoi', label: 'FE ROI' },
-    { key: 'bePredictedRevenue', label: 'BE Predicted Revenue' },
-    { key: 'beRoi', label: 'BE ROI' },
-    { key: 'verdict', label: 'Verdict' },
-  ];
   const theadHtml = cols.map(c => {
     const active = state.sort.key === c.key;
     const arrow = active ? (state.sort.dir === 1 ? '▲' : '▼') : '';
@@ -588,6 +775,10 @@ function renderResults(merged, feOnly, beOnly, feAgg, beAgg) {
     const widthStyle = w ? ` style="width:${w}px;"` : '';
     return `<th class="sortable" data-key="${c.key}"${widthStyle}>${escHtml(c.label)}<span class="arrow">${arrow}</span></th>`;
   }).join('');
+
+  const availableOptional = getAvailableOptionalColumns(countryEnabled);
+  const partialCountry = !countryAvailable && (Boolean(state.keitaro.mapping.country) !== Boolean(state.looker.mapping.country));
+  const beDupCreatives = countryEnabled ? merged.filter(r => r.beDupCount > 1).length : 0;
 
   resultsBody.innerHTML = `
     <div class="toolbar">
@@ -597,14 +788,35 @@ function renderResults(merged, feOnly, beOnly, feAgg, beAgg) {
           ${['All', 'Scale', 'Front-end positive', 'Backend hidden gem', 'Kill'].map(v => `<option value="${v}" ${state.filter === v ? 'selected' : ''}>${v}</option>`).join('')}
         </select>
       </div>
+      ${countryAvailable ? `
+        <div class="field">
+          <label class="inline-check"><input type="checkbox" id="countryMatchToggle" ${state.useCountryMatch ? 'checked' : ''}/> Match by Country</label>
+        </div>` : partialCountry ? `
+        <div class="field"><span class="notice" style="margin:0;">Country matching needs a Country column in both files.</span></div>` : ''}
+      ${countryEnabled && matchedCountries.length ? `
+        <div class="field">
+          <label for="countryFilter">Country</label>
+          <select id="countryFilter">
+            <option value="All" ${state.countryFilter === 'All' ? 'selected' : ''}>All</option>
+            ${matchedCountries.map(c => `<option value="${escHtml(c)}" ${state.countryFilter === c ? 'selected' : ''}>${escHtml(c)}</option>`).join('')}
+          </select>
+        </div>` : ''}
       <div class="spacer"></div>
       <button class="btn" id="exportBtn" ${sorted.length ? '' : 'disabled'}>Export CSV</button>
     </div>
+    ${availableOptional.length ? `
+    <div class="toolbar-columns">
+      <span class="col-label">Columns:</span>
+      ${availableOptional.map(c => `
+        <label class="col-toggle"><input type="checkbox" data-colkey="${c.key}" ${state.visibleColumns[c.key] !== false ? 'checked' : ''}/> ${escHtml(c.label)}</label>
+      `).join('')}
+    </div>` : ''}
     <div class="summary-line">
       ${merged.length} matched creative${merged.length === 1 ? '' : 's'} &middot;
       ${feOnly.length} FE-only unmatched &middot;
       ${beOnly.length} BE-only unmatched
-      ${state.filter !== 'All' ? ` &middot; showing ${sorted.length} after filter` : ''}
+      ${(state.filter !== 'All' || (countryEnabled && state.countryFilter !== 'All')) ? ` &middot; showing ${sorted.length} after filter` : ''}
+      ${beDupCreatives > 0 ? ` &middot; ${beDupCreatives} merged multiple BE rows for the same creative+country` : ''}
     </div>
     <div class="preview-scroll">
       <table>
@@ -615,53 +827,81 @@ function renderResults(merged, feOnly, beOnly, feAgg, beAgg) {
 
     <details class="unmatched">
       <summary>Unmatched — Keitaro (FE) only <span class="count">(${feOnly.length})</span></summary>
-      ${renderUnmatchedTable(feOnly, 'revenue', 'FE Revenue', 'FE ROI', 'feOnly')}
+      ${renderUnmatchedTable(feOnly, 'fe', countryEnabled, 'feOnly')}
     </details>
     <details class="unmatched">
       <summary>Unmatched — Looker (BE) only <span class="count">(${beOnly.length})</span></summary>
-      ${renderUnmatchedTable(beOnly, 'predictedRevenue', 'BE Predicted Revenue', 'BE ROI', 'beOnly')}
+      ${renderUnmatchedTable(beOnly, 'be', countryEnabled, 'beOnly')}
     </details>
   `;
 
   document.getElementById('verdictFilter').addEventListener('change', e => {
     state.filter = e.target.value;
-    renderResults(lastMerged, feOnly, beOnly, feAgg, beAgg);
+    renderResults(lastMerged, feOnly, beOnly, countryEnabled, countryAvailable);
+  });
+  const countryFilterEl = document.getElementById('countryFilter');
+  if (countryFilterEl) {
+    countryFilterEl.addEventListener('change', e => {
+      state.countryFilter = e.target.value;
+      renderResults(lastMerged, feOnly, beOnly, countryEnabled, countryAvailable);
+    });
+  }
+  const countryToggle = document.getElementById('countryMatchToggle');
+  if (countryToggle) {
+    countryToggle.addEventListener('change', e => {
+      state.useCountryMatch = e.target.checked;
+      recomputeAndRender();
+    });
+  }
+  resultsBody.querySelectorAll('.toolbar-columns input[data-colkey]').forEach(cb => {
+    cb.addEventListener('change', e => {
+      state.visibleColumns[e.target.dataset.colkey] = e.target.checked;
+      renderResults(lastMerged, feOnly, beOnly, countryEnabled, countryAvailable);
+    });
   });
   resultsBody.querySelectorAll('th.sortable').forEach(th => {
     th.addEventListener('click', () => {
       const key = th.dataset.key;
       if (state.sort.key === key) state.sort.dir *= -1;
       else state.sort = { key, dir: 1 };
-      renderResults(lastMerged, feOnly, beOnly, feAgg, beAgg);
+      renderResults(lastMerged, feOnly, beOnly, countryEnabled, countryAvailable);
     });
   });
   const exportBtn = document.getElementById('exportBtn');
-  if (exportBtn) exportBtn.addEventListener('click', () => exportCsv(sorted));
+  if (exportBtn) exportBtn.addEventListener('click', () => exportCsv(sorted, countryEnabled));
 
   const mergedTable = resultsBody.querySelector('.preview-scroll table');
   makeColumnsResizable(mergedTable, cols.map(c => c.key), 'merged');
-  resultsBody.querySelectorAll('details.unmatched table').forEach((table, i) => {
-    makeColumnsResizable(table, null, i === 0 ? 'feOnly' : 'beOnly');
+  resultsBody.querySelectorAll('details.unmatched table').forEach(table => {
+    const key = table.dataset.widthKey;
+    makeColumnsResizable(table, [...table.querySelectorAll('thead th')].map(th => th.dataset.key), key);
   });
 }
 
-function renderUnmatchedTable(entries, revenueKey, revenueLabel, roiLabel, widthKey) {
+function renderMergedCell(c, r) {
+  if (c.type === 'verdict') return `<span class="verdict-pill ${VERDICT_CLASS[r.verdict]}">${escHtml(r.verdict)}</span>`;
+  return FORMATTERS[c.type].fmt(r[c.key]);
+}
+
+function renderUnmatchedTable(entries, prefix, countryEnabled, widthKey) {
   if (!entries.length) return `<div class="notice">None.</div>`;
-  const rows = entries.map(e => `
-    <tr>
-      <td>${escHtml(e.originalKey)}</td>
-      <td>${fmtMoney(e[revenueKey])}</td>
-      <td>${fmtPct(e.roi)}</td>
-      ${e.count > 1 ? `<td>${e.count}</td>` : '<td>—</td>'}
-    </tr>`).join('');
-  const headers = ['Creative ID', revenueLabel, roiLabel, 'Dup rows'];
+  const cols = getUnmatchedColumns(prefix, countryEnabled);
+  const dupCol = prefix === 'fe' ? 'feDup' : 'beDup';
   const widths = state.columnWidths[widthKey] || {};
-  const theadHtml = headers.map((h, i) => {
-    const w = widths[i];
-    return `<th${w ? ` style="width:${w}px;"` : ''}>${escHtml(h)}</th>`;
+
+  const theadHtml = cols.map(c => {
+    const w = widths[c.key];
+    return `<th data-key="${c.key}"${w ? ` style="width:${w}px;"` : ''}>${escHtml(c.label)}</th>`;
+  }).join('') + `<th data-key="${dupCol}"${widths[dupCol] ? ` style="width:${widths[dupCol]}px;"` : ''}>Dup rows</th>`;
+
+  const rows = entries.map(e => {
+    const cells = cols.map(c => `<td>${FORMATTERS[c.type].fmt(e[c.sourceField])}</td>`).join('');
+    const dupCell = `<td>${e.count > 1 ? e.count : '—'}</td>`;
+    return `<tr>${cells}${dupCell}</tr>`;
   }).join('');
+
   return `
-    <div class="preview-scroll"><table>
+    <div class="preview-scroll"><table data-width-key="${widthKey}">
       <thead><tr>${theadHtml}</tr></thead>
       <tbody>${rows}</tbody>
     </table></div>`;
@@ -710,13 +950,23 @@ function makeColumnsResizable(table, keys, widthStateKey) {
   });
 }
 
+// Business-priority order rather than alphabetical, so sorting the Verdict
+// column reads best-to-worst (ascending) instead of a-to-z.
+const VERDICT_SORT_ORDER = { 'Scale': 0, 'Front-end positive': 1, 'Backend hidden gem': 2, 'Kill': 3 };
+
 function applySort(rows) {
   const { key, dir } = state.sort;
   if (!key) return rows;
   return rows.sort((a, b) => {
-    let av = a[key], bv = b[key];
-    if (typeof av === 'string') av = av.toLowerCase();
-    if (typeof bv === 'string') bv = bv.toLowerCase();
+    let av, bv;
+    if (key === 'verdict') {
+      av = VERDICT_SORT_ORDER[a.verdict] ?? 99;
+      bv = VERDICT_SORT_ORDER[b.verdict] ?? 99;
+    } else {
+      av = a[key]; bv = b[key];
+      if (typeof av === 'string') av = av.toLowerCase();
+      if (typeof bv === 'string') bv = bv.toLowerCase();
+    }
     if (av === null || av === undefined) av = -Infinity;
     if (bv === null || bv === undefined) bv = -Infinity;
     if (av < bv) return -1 * dir;
@@ -726,15 +976,15 @@ function applySort(rows) {
 }
 
 /* ---------- CSV export ---------- */
-function exportCsv(rows) {
-  const data = rows.map(r => ({
-    'Creative ID': r.creativeId,
-    'FE Revenue': r.feRevenue !== null ? r.feRevenue.toFixed(2) : '',
-    'FE ROI': r.feRoi !== null ? (r.feRoi * 100).toFixed(2) + '%' : '',
-    'BE Predicted Revenue': r.bePredictedRevenue !== null ? r.bePredictedRevenue.toFixed(2) : '',
-    'BE ROI': r.beRoi !== null ? (r.beRoi * 100).toFixed(2) + '%' : '',
-    'Verdict': r.verdict,
-  }));
+function exportCsv(rows, countryEnabled) {
+  const cols = getVisibleColumns(countryEnabled);
+  const data = rows.map(r => {
+    const obj = {};
+    cols.forEach(c => {
+      obj[c.label] = c.type === 'verdict' ? (r.verdict ?? '') : FORMATTERS[c.type].csv(r[c.key]);
+    });
+    return obj;
+  });
   const csv = Papa.unparse(data);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
