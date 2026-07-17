@@ -256,8 +256,8 @@ const REPORT_CONFIGS = {
     joinKeyLabel: 'EF Sub5',
     fields: [
       { key: 'joinKey',          label: 'EF Sub5',            keywords: ['ef sub5', 'sub5', 'subid5', 'ef_sub5'], agg: 'join' },
-      { key: 'predictedRevenue', label: 'Predicted Revenue',  keywords: ['predicted', 'forecast', 'predicted revenue', 'revenue'], agg: 'sum', core: true },
-      { key: 'roi',              label: 'ROI',                keywords: ['roi'],            agg: 'first', core: true, isRoi: true },
+      { key: 'predictedRevenue', label: 'Predicted Revenue',  keywords: ['predicted', 'forecast', 'predicted revenue', 'revenue'], agg: 'sum', core: true, isRevenueForRoi: true },
+      { key: 'trafficCost',      label: 'Traffic Cost',      keywords: ['traffic cost', 'cost', 'spend'], agg: 'sum', core: true, isCostForRoi: true },
       { key: 'dois',             label: 'DOIs',               keywords: ['dois', 'doi', 'double opt in', 'double opt ins'], agg: 'sum' },
       { key: 'country',          label: 'Country (MB Offer Geo)', keywords: ['mb offer geo', 'offer geo', 'country'], agg: 'first', isCountry: true },
     ],
@@ -281,6 +281,7 @@ const RESULT_COLUMNS = [
   { key: 'feProfit',         label: 'FE Profit',             type: 'money', optional: 'keitaro:profit', sourceField: 'profit' },
   { key: 'feRoi',            label: 'FE ROI',                type: 'pct',   always: true, sourceField: 'roi' },
   { key: 'beDois',           label: 'BE DOIs',               type: 'count', optional: 'looker:dois', sourceField: 'dois' },
+  { key: 'beCost',           label: 'BE Cost',               type: 'money', optional: 'looker:trafficCost', sourceField: 'trafficCost' },
   { key: 'bePredictedRevenue', label: 'BE Predicted Revenue', type: 'money', always: true, sourceField: 'predictedRevenue' },
   { key: 'beRoi',            label: 'BE ROI',                type: 'pct',   always: true, sourceField: 'roi' },
   { key: 'verdict',          label: 'Verdict',               type: 'verdict', always: true },
@@ -431,14 +432,27 @@ function analyzeRoiConvention(rawValues) {
   return { convention: 'decimal fraction (e.g. "0.15")', normalize: raw => parseNumber(raw) };
 }
 
+/* ROI = Net Profit / Cost Investment, where Net Profit = Revenue - Cost.
+   Used instead of a raw per-row ROI column wherever that column is unreliable
+   (e.g. Looker reports one ROI per device — MOB vs WEB+TAB — for the same
+   creative+country). Revenue and cost are pre-summed across every underlying
+   row, so this yields one blended ROI per creative(+country) regardless of
+   how many device-split rows fed into it. */
+function computeRoi(revenue, cost) {
+  if (revenue === null || revenue === undefined || cost === null || cost === undefined || cost === 0) return null;
+  return (revenue - cost) / cost;
+}
+
 /* ---------- Aggregation (dedupe + sum by join key, optionally + country) ---------- */
 function aggregateReport(rows, mapping, config, opts) {
   opts = opts || {};
   const includeCountry = Boolean(opts.includeCountry);
   const roiField = config.fields.find(f => f.isRoi);
   const countryField = config.fields.find(f => f.isCountry);
+  const revenueForRoiField = config.fields.find(f => f.isRevenueForRoi);
+  const costForRoiField = config.fields.find(f => f.isCostForRoi);
   const sumFields = config.fields.filter(f => f.agg === 'sum' && mapping[f.key]);
-  const roiConv = analyzeRoiConvention(rows.map(r => r[mapping[roiField.key]]));
+  const roiConv = roiField ? analyzeRoiConvention(rows.map(r => r[mapping[roiField.key]])) : null;
 
   const map = new Map();
   let skipped = 0;
@@ -462,7 +476,7 @@ function aggregateReport(rows, mapping, config, opts) {
         country: countryRaw !== null && countryRaw !== undefined ? String(countryRaw).trim() : null,
         countryNorm,
         count: 1,
-        roi: roiConv.normalize(row[mapping[roiField.key]]),
+        roi: roiConv ? roiConv.normalize(row[mapping[roiField.key]]) : null,
       };
       for (const f of sumFields) entry[f.key] = parseNumber(row[mapping[f.key]]) || 0;
       map.set(compositeKey, entry);
@@ -473,8 +487,14 @@ function aggregateReport(rows, mapping, config, opts) {
     }
   }
 
+  if (!roiField && revenueForRoiField && costForRoiField) {
+    for (const entry of map.values()) {
+      entry.roi = computeRoi(entry[revenueForRoiField.key], entry[costForRoiField.key]);
+    }
+  }
+
   const duplicates = [...map.values()].filter(e => e.count > 1).length;
-  return { map, skipped, duplicates, roiConvention: roiConv.convention };
+  return { map, skipped, duplicates, roiConvention: roiConv ? roiConv.convention : null };
 }
 
 /* Like aggregateReport, but keeps every row ungrouped (keyed only by creative)
@@ -484,7 +504,7 @@ function buildCandidates(rows, mapping, config) {
   const roiField = config.fields.find(f => f.isRoi);
   const countryField = config.fields.find(f => f.isCountry);
   const sumFields = config.fields.filter(f => f.agg === 'sum' && mapping[f.key]);
-  const roiConv = analyzeRoiConvention(rows.map(r => r[mapping[roiField.key]]));
+  const roiConv = roiField ? analyzeRoiConvention(rows.map(r => r[mapping[roiField.key]])) : null;
 
   const byCreative = new Map();
   let skipped = 0;
@@ -500,7 +520,7 @@ function buildCandidates(rows, mapping, config) {
       originalKey: keyStr,
       country: countryRaw !== null && countryRaw !== undefined ? String(countryRaw).trim() : null,
       countryNorm: normalizeCountry(countryRaw),
-      roi: roiConv.normalize(row[mapping[roiField.key]]),
+      roi: roiConv ? roiConv.normalize(row[mapping[roiField.key]]) : null,
     };
     for (const f of sumFields) entry[f.key] = parseNumber(row[mapping[f.key]]) || 0;
 
@@ -508,7 +528,7 @@ function buildCandidates(rows, mapping, config) {
     byCreative.get(creativeNorm).push(entry);
   }
 
-  return { byCreative, skipped, roiConvention: roiConv.convention };
+  return { byCreative, skipped, roiConvention: roiConv ? roiConv.convention : null };
 }
 
 /* ---------- Matching ---------- */
@@ -535,6 +555,9 @@ function matchReportsPlain(feAgg, beAgg) {
    rows are tracked so the same row can't be claimed by two country groups. */
 function matchReportsWithCountry(feAgg, candidates, lookerConfig) {
   const sumFields = lookerConfig.fields.filter(f => f.agg === 'sum');
+  const roiField = lookerConfig.fields.find(f => f.isRoi);
+  const revenueForRoiField = lookerConfig.fields.find(f => f.isRevenueForRoi);
+  const costForRoiField = lookerConfig.fields.find(f => f.isCostForRoi);
   const matched = [];
   const feOnly = [];
   const consumed = new Set();
@@ -545,10 +568,14 @@ function matchReportsWithCountry(feAgg, candidates, lookerConfig) {
     const hits = pool.filter(c => !consumed.has(c) && countryTokenMatches(feEntry.countryNorm, c.countryNorm));
     if (hits.length > 0) {
       hits.forEach(c => consumed.add(c));
-      const beEntry = { roi: hits[0].roi, count: hits.length, country: hits[0].country };
+      const beEntry = { count: hits.length, country: hits[0].country };
       for (const f of sumFields) {
         beEntry[f.key] = hits.reduce((sum, h) => sum + (h[f.key] || 0), 0);
       }
+      // With a real ROI column (Keitaro-style config) keep the first raw value;
+      // otherwise derive it from this group's summed revenue/cost so multiple
+      // device-split rows (MOB, WEB+TAB, ...) blend into one accurate ROI.
+      beEntry.roi = roiField ? hits[0].roi : computeRoi(beEntry[revenueForRoiField.key], beEntry[costForRoiField.key]);
       matched.push({ feEntry, beEntry });
     } else {
       feOnly.push(feEntry);
@@ -576,6 +603,7 @@ function buildMergedRow(feEntry, beEntry, countryEnabled) {
     feRoi: feEntry.roi,
     bePredictedRevenue: beEntry.predictedRevenue,
     beDois: beEntry.dois,
+    beCost: beEntry.trafficCost,
     beRoi: beEntry.roi,
     feDupCount: feEntry.count,
     beDupCount: beEntry.count,
@@ -748,8 +776,15 @@ function renderAggNotices(reportKey, agg) {
   if (!el) return;
   let html = '';
   if (agg.skipped > 0) html += `<div class="notice warn">${agg.skipped} row${agg.skipped === 1 ? '' : 's'} skipped (missing join key).</div>`;
-  if (agg.duplicates > 0) html += `<div class="notice">${agg.duplicates} duplicate join-key value${agg.duplicates === 1 ? '' : 's'} found — revenue summed, first ROI kept.</div>`;
-  html += `<div class="notice">Detected ROI format: ${escHtml(agg.roiConvention)}.</div>`;
+  if (agg.duplicates > 0) {
+    const roiNote = agg.roiConvention ? 'first ROI kept' : 'ROI recalculated from the totals';
+    html += `<div class="notice">${agg.duplicates} duplicate join-key value${agg.duplicates === 1 ? '' : 's'} found — revenue summed, ${roiNote}.</div>`;
+  }
+  if (agg.roiConvention) {
+    html += `<div class="notice">Detected ROI format: ${escHtml(agg.roiConvention)}.</div>`;
+  } else if (reportKey === 'looker') {
+    html += `<div class="notice">BE ROI = (Predicted Revenue − Traffic Cost) ÷ Traffic Cost, with both totals summed across every row per creative (and country, if enabled) — this blends device splits like MOB + WEB+TAB automatically instead of using either one's raw ROI.</div>`;
+  }
   el.innerHTML = html;
 }
 
